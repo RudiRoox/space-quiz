@@ -86,6 +86,21 @@
     .result-score { font-size: 46px; font-weight: 800; letter-spacing: -.06em; color: var(--purple); }
     .result-score small { font-size: 18px; color: var(--muted); letter-spacing: 0; }
     .result .next { margin-top: 25px; padding: 13px 22px; }
+    .review { margin: 28px 0 0; text-align: left; border-top: 1px solid var(--line); padding-top: 24px; }
+    .review-heading { margin: 0 0 7px; font-size: 20px; letter-spacing: -.02em; }
+    .review-intro { margin: 0 0 16px !important; max-width: none; }
+    .missed-list { list-style: none; display: grid; gap: 12px; margin: 0; padding: 0; }
+    .missed-item { border: 1px solid var(--line); border-radius: 12px; background: var(--option); padding: 16px; }
+    .missed-question { display: block; margin-bottom: 12px; color: var(--text); line-height: 1.35; }
+    .review-answers { display: grid; gap: 8px; }
+    .review-answer { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 10px; margin: 0; line-height: 1.45; }
+    .review-answer dt { color: var(--muted); font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; }
+    .review-answer dd { margin: 0; }
+    .selected-answer { color: var(--red); }
+    .correct-answer { color: var(--green); }
+    .review-fact { margin: 12px 0 0; color: var(--muted); line-height: 1.55; }
+    .review-fact strong { color: var(--text); }
+    .perfect-review { margin: 28px 0 0 !important; padding: 16px; border: 1px solid #62c893; border-radius: 12px; background: rgba(57, 159, 105, .12); color: var(--green) !important; font-weight: 700; }
     [hidden] { display: none !important; }
     @keyframes shake { 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
     @keyframes celebrate { 50% { transform: scale(1.015); } }
@@ -102,6 +117,9 @@
       .card-footer { padding: 17px 22px; }
       .planet { width: 58px; height: 58px; flex-basis: 58px; }
       .footer { font-size: 10px; }
+      .result { padding: 38px 22px; }
+      .review-answer { grid-template-columns: 76px minmax(0, 1fr); }
+      .missed-item { padding: 14px; }
     }
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
@@ -147,6 +165,7 @@
         <h2 id="result-title"></h2>
         <p id="result-message"></p>
         <div class="result-score"><span id="final-score"></span> <small>/ 10</small></div>
+        <section class="review" id="review" aria-labelledby="review-heading"></section>
         <button class="next" id="restart">Explore again <span aria-hidden="true">↗</span></button>
       </div>
     </section>
@@ -166,40 +185,43 @@
       { question: "What is the name of NASA's program to return humans to the Moon?", answers: ["Artemis", "Gemini", "Mercury", "Viking"], correct: 0, fact: "The Artemis program aims to return astronauts to the lunar surface." }
     ];
 
-    const quiz = document.getElementById("quiz");
-    const result = document.getElementById("result");
-    const answers = document.getElementById("answers");
-    const feedback = document.getElementById("feedback");
-    const next = document.getElementById("next");
-    const progress = document.querySelector(".progress-track");
+    const dom = window.document;
+    const quiz = dom.getElementById("quiz");
+    const result = dom.getElementById("result");
+    const answers = dom.getElementById("answers");
+    const feedback = dom.getElementById("feedback");
+    const next = dom.getElementById("next");
+    const progress = dom.querySelector(".progress-track");
     let current = 0;
     let score = 0;
     let answered = false;
+    let missedAnswers = [];
 
     function renderQuestion() {
       const item = questions[current];
       answered = false;
-      document.getElementById("progress-label").textContent = `Question ${current + 1} of ${questions.length}`;
-      document.getElementById("score").textContent = `✦  ${score} ${score === 1 ? "point" : "points"}`;
-      document.getElementById("question-number").textContent = `Question ${String(current + 1).padStart(2, "0")}`;
-      document.getElementById("question").textContent = item.question;
-      document.getElementById("progress-fill").style.width = `${current / questions.length * 100}%`;
+      dom.getElementById("progress-label").textContent = `Question ${current + 1} of ${questions.length}`;
+      dom.getElementById("score").textContent = `✦  ${score} ${score === 1 ? "point" : "points"}`;
+      dom.getElementById("question-number").textContent = `Question ${String(current + 1).padStart(2, "0")}`;
+      dom.getElementById("question").textContent = item.question;
+      dom.getElementById("progress-fill").style.width = `${current / questions.length * 100}%`;
+      progress.setAttribute("aria-valuemax", questions.length);
       progress.setAttribute("aria-valuenow", current);
       answers.replaceChildren();
       feedback.replaceChildren();
       feedback.classList.remove("incorrect");
-      document.getElementById("hint").textContent = "Select an answer to continue";
+      dom.getElementById("hint").textContent = "Select an answer to continue";
       next.disabled = true;
       next.innerHTML = `${current === questions.length - 1 ? "See results" : "Next question"} <span aria-hidden="true">→</span>`;
 
       item.answers.forEach((text, index) => {
-        const button = document.createElement("button");
+        const button = dom.createElement("button");
         button.className = "answer";
         button.type = "button";
-        const letter = document.createElement("span");
+        const letter = dom.createElement("span");
         letter.className = "letter";
         letter.textContent = String.fromCharCode(65 + index);
-        const label = document.createElement("span");
+        const label = dom.createElement("span");
         label.className = "answer-text";
         label.textContent = text;
         button.append(letter, label);
@@ -214,14 +236,20 @@
       const item = questions[current];
       const correct = index === item.correct;
       if (correct) score++;
-      document.getElementById("score").textContent = `✦  ${score} ${score === 1 ? "point" : "points"}`;
-      document.getElementById("progress-fill").style.width = `${(current + 1) / questions.length * 100}%`;
+      else missedAnswers.push({
+        question: item.question,
+        selected: item.answers[index],
+        correct: item.answers[item.correct],
+        fact: item.fact
+      });
+      dom.getElementById("score").textContent = `✦  ${score} ${score === 1 ? "point" : "points"}`;
+      dom.getElementById("progress-fill").style.width = `${(current + 1) / questions.length * 100}%`;
       progress.setAttribute("aria-valuenow", current + 1);
       [...answers.children].forEach((button, i) => {
         button.disabled = true;
         if (i === item.correct || (i === index && !correct)) {
           button.classList.add(i === item.correct ? "correct" : "wrong");
-          const icon = document.createElement("span");
+          const icon = dom.createElement("span");
           icon.className = "answer-icon";
           icon.setAttribute("aria-hidden", "true");
           icon.textContent = i === item.correct ? "✓" : "×";
@@ -229,10 +257,10 @@
         }
       });
       feedback.classList.toggle("incorrect", !correct);
-      const heading = document.createElement("strong");
+      const heading = dom.createElement("strong");
       heading.textContent = correct ? "That's correct!" : `Not quite! The answer is ${item.answers[item.correct]}.`;
-      feedback.append(heading, document.createTextNode(item.fact));
-      document.getElementById("hint").textContent = "Nice exploring!";
+      feedback.append(heading, dom.createTextNode(item.fact));
+      dom.getElementById("hint").textContent = "Nice exploring!";
       next.disabled = false;
       next.focus();
     }
@@ -245,11 +273,84 @@
         : score >= 5
           ? { emoji: "🪐", title: "A stellar effort!", message: "You've got some cosmic knowledge. Keep exploring the universe." }
           : { emoji: "🌱", title: "Every explorer starts somewhere.", message: "There's a whole universe left to discover. Ready for another orbit?" };
-      document.getElementById("result-emoji").textContent = reaction.emoji;
-      document.getElementById("result-title").textContent = reaction.title;
-      document.getElementById("result-message").textContent = reaction.message;
-      document.getElementById("final-score").textContent = score;
-      document.getElementById("restart").focus();
+      dom.getElementById("result-emoji").textContent = reaction.emoji;
+      dom.getElementById("result-title").textContent = reaction.title;
+      dom.getElementById("result-message").textContent = reaction.message;
+      dom.getElementById("final-score").textContent = score;
+      dom.querySelector(".result-score small").textContent = `/ ${questions.length}`;
+      progress.setAttribute("aria-valuemax", questions.length);
+      renderReview();
+      dom.getElementById("restart").focus();
+    }
+
+    function renderReview() {
+      const review = dom.getElementById("review");
+      review.replaceChildren();
+
+      if (missedAnswers.length === 0) {
+        const heading = dom.createElement("h3");
+        heading.id = "review-heading";
+        heading.className = "review-heading";
+        heading.textContent = "Perfect score";
+        const message = dom.createElement("p");
+        message.className = "perfect-review";
+        message.textContent = "No missed questions - you answered every question correctly!";
+        review.append(heading, message);
+        return;
+      }
+
+      const heading = dom.createElement("h3");
+      heading.id = "review-heading";
+      heading.className = "review-heading";
+      heading.textContent = "Review missed questions";
+      const intro = dom.createElement("p");
+      intro.className = "review-intro";
+      intro.textContent = `${missedAnswers.length} ${missedAnswers.length === 1 ? "question needs" : "questions need"} another look.`;
+      const list = dom.createElement("ol");
+      list.className = "missed-list";
+
+      missedAnswers.forEach((missed) => {
+        const item = dom.createElement("li");
+        item.className = "missed-item";
+
+        const question = dom.createElement("strong");
+        question.className = "missed-question";
+        question.textContent = missed.question;
+
+        const answers = dom.createElement("dl");
+        answers.className = "review-answers";
+
+        const selectedRow = dom.createElement("div");
+        selectedRow.className = "review-answer";
+        const selectedLabel = dom.createElement("dt");
+        selectedLabel.textContent = "Selected";
+        const selectedValue = dom.createElement("dd");
+        selectedValue.className = "selected-answer";
+        selectedValue.textContent = missed.selected;
+        selectedRow.append(selectedLabel, selectedValue);
+
+        const correctRow = dom.createElement("div");
+        correctRow.className = "review-answer";
+        const correctLabel = dom.createElement("dt");
+        correctLabel.textContent = "Correct";
+        const correctValue = dom.createElement("dd");
+        correctValue.className = "correct-answer";
+        correctValue.textContent = missed.correct;
+        correctRow.append(correctLabel, correctValue);
+
+        answers.append(selectedRow, correctRow);
+
+        const fact = dom.createElement("p");
+        fact.className = "review-fact";
+        const factLabel = dom.createElement("strong");
+        factLabel.textContent = "Why: ";
+        fact.append(factLabel, dom.createTextNode(missed.fact));
+
+        item.append(question, answers, fact);
+        list.append(item);
+      });
+
+      review.append(heading, intro, list);
     }
 
     next.addEventListener("click", () => {
@@ -261,9 +362,10 @@
         answers.querySelector("button").focus();
       }
     });
-    document.getElementById("restart").addEventListener("click", () => {
+    dom.getElementById("restart").addEventListener("click", () => {
       current = 0;
       score = 0;
+      missedAnswers = [];
       result.hidden = true;
       quiz.hidden = false;
       renderQuestion();
