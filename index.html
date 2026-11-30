@@ -86,6 +86,15 @@
     .result-score { font-size: 46px; font-weight: 800; letter-spacing: -.06em; color: var(--purple); }
     .result-score small { font-size: 18px; color: var(--muted); letter-spacing: 0; }
     .result .next { margin-top: 25px; padding: 13px 22px; }
+    .review { margin: 32px 0 0; text-align: left; }
+    .review h3 { margin: 0 0 14px; font-size: 18px; letter-spacing: -.02em; }
+    .review-list { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+    .review-item { padding: 16px; border: 1px solid var(--line); border-radius: 11px; background: var(--option); }
+    .review-question { margin: 0 0 10px; font-weight: 750; line-height: 1.45; }
+    .review-answer { display: grid; gap: 3px; margin: 0; color: var(--muted); font-size: 13px; line-height: 1.45; }
+    .review-answer strong { color: var(--text); }
+    .review-fact { margin: 11px 0 0; padding-top: 10px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; line-height: 1.5; }
+    .review-empty { margin: 32px 0 0; color: var(--green); font-weight: 700; }
     [hidden] { display: none !important; }
     @keyframes shake { 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
     @keyframes celebrate { 50% { transform: scale(1.015); } }
@@ -141,12 +150,17 @@
         </div>
         <div class="card-footer"><span class="hint" id="hint">Select an answer to continue</span><button class="next" id="next" disabled>Next question <span aria-hidden="true">→</span></button></div>
       </div>
-      <div class="result" id="result" hidden>
+      <div class="result" id="result" hidden aria-labelledby="result-title">
         <div class="result-emoji" id="result-emoji" aria-hidden="true"></div>
         <div class="eyebrow">Mission complete</div>
         <h2 id="result-title"></h2>
         <p id="result-message"></p>
         <div class="result-score"><span id="final-score"></span> <small>/ 10</small></div>
+        <section class="review" id="review" aria-labelledby="review-title">
+          <h3 id="review-title">Review your missed questions</h3>
+          <ol class="review-list" id="review-list"></ol>
+          <p class="review-empty" id="review-empty" hidden>Perfect score! You didn't miss any questions.</p>
+        </section>
         <button class="next" id="restart">Explore again <span aria-hidden="true">↗</span></button>
       </div>
     </section>
@@ -175,6 +189,7 @@
     let current = 0;
     let score = 0;
     let answered = false;
+    let missedQuestions = [];
 
     function renderQuestion() {
       const item = questions[current];
@@ -214,6 +229,7 @@
       const item = questions[current];
       const correct = index === item.correct;
       if (correct) score++;
+      else missedQuestions.push({ item, selected: item.answers[index] });
       document.getElementById("score").textContent = `✦  ${score} ${score === 1 ? "point" : "points"}`;
       document.getElementById("progress-fill").style.width = `${(current + 1) / questions.length * 100}%`;
       progress.setAttribute("aria-valuenow", current + 1);
@@ -249,6 +265,41 @@
       document.getElementById("result-title").textContent = reaction.title;
       document.getElementById("result-message").textContent = reaction.message;
       document.getElementById("final-score").textContent = score;
+      const reviewList = document.getElementById("review-list");
+      const reviewEmpty = document.getElementById("review-empty");
+      reviewList.replaceChildren();
+      if (missedQuestions.length === 0) {
+        reviewList.hidden = true;
+        reviewEmpty.hidden = false;
+      } else {
+        reviewList.hidden = false;
+        reviewEmpty.hidden = true;
+        missedQuestions.forEach(({ item, selected }) => {
+          const entry = document.createElement("li");
+          entry.className = "review-item";
+          const question = document.createElement("p");
+          question.className = "review-question";
+          question.textContent = item.question;
+          const answers = document.createElement("p");
+          answers.className = "review-answer";
+          const selectedAnswer = document.createElement("span");
+          selectedAnswer.append("Your answer: ");
+          const selectedLabel = document.createElement("strong");
+          selectedLabel.textContent = selected;
+          selectedAnswer.append(selectedLabel);
+          const correctAnswer = document.createElement("span");
+          correctAnswer.append("Correct answer: ");
+          const correctLabel = document.createElement("strong");
+          correctLabel.textContent = item.answers[item.correct];
+          correctAnswer.append(correctLabel);
+          answers.append(selectedAnswer, correctAnswer);
+          const fact = document.createElement("p");
+          fact.className = "review-fact";
+          fact.textContent = item.fact;
+          entry.append(question, answers, fact);
+          reviewList.append(entry);
+        });
+      }
       document.getElementById("restart").focus();
     }
 
@@ -264,6 +315,10 @@
     document.getElementById("restart").addEventListener("click", () => {
       current = 0;
       score = 0;
+      missedQuestions = [];
+      document.getElementById("review-list").replaceChildren();
+      document.getElementById("review-list").hidden = false;
+      document.getElementById("review-empty").hidden = true;
       result.hidden = true;
       quiz.hidden = false;
       renderQuestion();
